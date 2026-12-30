@@ -1,7 +1,7 @@
 #!/bin/sh
 # 一時ディレクトリで post→list→search→promote→retract を一通り確認する
 set -eu
-B="$(dirname "$0")/../board"
+B="$(cd "$(dirname "$0")/.." && pwd)/board"
 TMP="$(mktemp -d)"
 export BOARD_DATA="$TMP/data" BOARD_AGENT=muse BOARD_MODEL=test-model BOARD_STATE="$TMP/state.json"
 mkdir -p "$TMP/data"

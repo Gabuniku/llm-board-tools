@@ -340,35 +340,119 @@ def update_index(root):
 
 
 def cmd_doctor(args, root, cfg, sess):
-    problems = []
-    if not (root / "board.yaml").exists():
-        problems.append("board.yaml が無い")
-    post_ids = {p["id"] for p in iter_posts(root)}
-    for t in list_themes(root):
-        canon = theme_dir(root, t["slug"]) / "canon.md"
-        if not canon.exists():
-            problems.append(f"{t['slug']}: canon.md が無い")
-            continue
-        _, body = read_doc(canon)
-        if len(body) > CANON_LIMIT:
-            problems.append(f"{t['slug']}: 正本が上限超過 {len(body)}/{CANON_LIMIT}字")
-        for line in body.splitlines():
-            if "[claim:" in line and "[post:" not in line:
-                problems.append(f"{t['slug']}: 根拠なし主張: {line[:60]}")
-            for pid in re.findall(r"\[post:([0-9a-f-]{36})\]", line):
-                if pid not in post_ids:
-                    problems.append(f"{t['slug']}: 根拠投稿が見つからない {pid}")
-    for p in iter_posts(root):
+    errors, warnings = [], []
+    board_yaml = root / "board.yaml"
+    if not board_yaml.exists():
+        errors.append("board.yaml が無い")
+    else:
+        meta = yaml_parse(board_yaml.read_text(encoding="utf-8"))
+        if meta.get("schema") != SCHEMA:
+            errors.append(f"board.yaml schema={meta.get('schema')} (対応は {SCHEMA})")
+    if not (root / "INDEX.md").exists():
+        warnings.append("INDEX.md が無い")
+    else:
+        for line in (root / "INDEX.md").read_text(encoding="utf-8").splitlines():
+            if len(line) > 200:
+                warnings.append(f"INDEX.md の行が200字超: {line[:40]}...")
+
+    themes = list_themes(root)
+    theme_slugs = {t["slug"] for t in themes}
+    seen_ids = {}
+
+    def reg_id(eid, where):
+        if not eid:
+            errors.append(f"{where}: id が無い")
+        elif eid in seen_ids:
+            errors.append(f"{where}: id 重複 {eid} (先行: {seen_ids[eid]})")
+        else:
+            seen_ids[eid] = where
+
+    thread_keys = set()
+    for t in themes:
+        reg_id(t.get("id"), f"theme {t['slug']}")
+        if Path(t["_dir"]).name != t["slug"]:
+            errors.append(f"theme slug とディレクトリ名が不一致: {t['slug']}")
+        if t.get("status") not in ("active", "dormant", "archived"):
+            errors.append(f"{t['slug']}: theme status 不正 {t.get('status')}")
+        for th in list_threads(root, t["slug"]):
+            reg_id(th.get("id"), f"thread {t['slug']}/{th['slug']}")
+            thread_keys.add((t["slug"], th["slug"]))
+            if th.get("status") not in ("active", "archived", "spun_off"):
+                errors.append(f"{t['slug']}/{th['slug']}: thread status 不正 {th.get('status')}")
+
+    posts = list(iter_posts(root))
+    post_ids = {p["id"] for p in posts}
+    for p in posts:
+        where = str(Path(p["_path"]).relative_to(root))
+        reg_id(p.get("id"), where)
         for f in ("id", "schema", "author", "author_type", "theme",
                   "layer", "kind", "epistemic", "status", "created_at"):
             if not p.get(f) and p.get(f) != 0:
-                problems.append(f"{p['_path']}: 必須フィールド欠落 {f}")
-    if problems:
-        print("doctor: 問題あり")
-        for p in problems:
-            print(f"  - {p}")
+                errors.append(f"{where}: 必須フィールド欠落 {f}")
+        if p.get("schema") != SCHEMA:
+            errors.append(f"{where}: schema={p.get('schema')} (対応は {SCHEMA})")
+        for f, allowed in (("layer", LAYERS), ("kind", KINDS),
+                           ("epistemic", EPISTEMIC), ("status", STATUSES),
+                           ("author_type", AUTHOR_TYPES)):
+            if p.get(f) not in allowed:
+                errors.append(f"{where}: {f} 不正 {p.get(f)}")
+        if p.get("sensitivity") not in (None, "normal", "private"):
+            errors.append(f"{where}: sensitivity 不正 {p.get('sensitivity')}")
+        if p.get("theme") not in theme_slugs:
+            errors.append(f"{where}: テーマが無い {p.get('theme')}")
+        if p.get("layer") == "thread" and (p.get("theme"), p.get("thread")) not in thread_keys:
+            errors.append(f"{where}: スレッドが無い {p.get('theme')}/{p.get('thread')}")
+        if p.get("author_type") == "llm" and not p.get("model"):
+            warnings.append(f"{where}: llm投稿だが model 無し")
+        if len(p["_body"]) > POST_LIMIT:
+            errors.append(f"{where}: 投稿上限超過 {len(p['_body'])}/{POST_LIMIT}字")
+        for pat, label in SECRET_PATTERNS:
+            if re.search(pat, p["_body"]):
+                errors.append(f"{where}: 秘密情報らしき文字列 ({label})")
+        for link in p.get("links") or []:
+            ref = str(link).split(":")[-1]
+            if len(ref) >= 8 and not any(pid.startswith(ref) for pid in post_ids):
+                warnings.append(f"{where}: リンク先が見つからない {link}")
+
+    for t in themes:
+        canon = theme_dir(root, t["slug"]) / "canon.md"
+        if not canon.exists():
+            errors.append(f"{t['slug']}: canon.md が無い")
+            continue
+        cmeta, body = read_doc(canon)
+        reg_id(cmeta.get("id"), f"{t['slug']}/canon.md")
+        if len(body) > CANON_LIMIT:
+            errors.append(f"{t['slug']}: 正本が上限超過 {len(body)}/{CANON_LIMIT}字")
+        for line in body.splitlines():
+            if "[claim:" in line:
+                m = re.search(r"\[claim:([0-9a-f-]{36})\]", line)
+                if m:
+                    reg_id(m.group(1), f"{t['slug']} claim")
+                if "[post:" not in line:
+                    errors.append(f"{t['slug']}: 根拠なし主張: {line[:60]}")
+                for pid in re.findall(r"\[post:([0-9a-f-]{36})\]", line):
+                    if pid not in post_ids:
+                        errors.append(f"{t['slug']}: 根拠投稿が見つからない {pid}")
+        for prop in pending_proposals(root, t["slug"]):
+            if prop.get("source_post") not in post_ids:
+                errors.append(f"{t['slug']}: 提案の根拠投稿が無い {prop['id'][:13]}")
+
+    tomb_dir = root / "archive" / "tombstones"
+    if tomb_dir.is_dir():
+        for f in sorted(tomb_dir.glob("*.md")):
+            meta, _ = read_doc(f)
+            reg_id(meta.get("id"), f"tombstone {f.name}")
+            if not meta.get("target"):
+                errors.append(f"tombstone {f.name}: target が無い")
+
+    for w in warnings:
+        print(f"  警告: {w}")
+    if errors or (args.strict and warnings):
+        print(f"doctor: 問題あり (エラー{len(errors)}件, 警告{len(warnings)}件)")
+        for e in errors:
+            print(f"  - {e}")
         return 1
-    print(f"doctor: OK (テーマ {len(list_themes(root))}件, 投稿 {len(post_ids)}件)")
+    print(f"doctor: OK (テーマ {len(themes)}件, 投稿 {len(posts)}件, 警告{len(warnings)}件)")
     return 0
 
 
@@ -443,7 +527,7 @@ def cmd_post(args, root, cfg, sess):
         "promoted_claim": None, "idempotency_key": pid,
     }
     stamp = datetime.now(JST).strftime("%Y%m%d-%H%M%S")
-    name = f"p-{stamp}-{pid[:8]}.md"
+    name = f"p-{stamp}-{pid[-8:]}.md"  # 末尾は乱数部。先頭は時刻で衝突する
     if args.layer == "ephemeral":
         dest = theme_dir(root, args.theme) / "ephemeral" / name
     elif args.layer == "human":
@@ -573,7 +657,7 @@ def cmd_promote(args, root, cfg, sess):
         meta = {"id": pid, "schema": SCHEMA, "theme": post["theme"],
                 "source_post": post["id"], "proposed_by": cfg["author"],
                 "status": "pending", "created_at": now_iso()}
-        dest = theme_dir(root, post["theme"]) / "proposals" / f"{pid[:13]}.md"
+        dest = theme_dir(root, post["theme"]) / "proposals" / f"prop-{pid[-12:]}.md"
         write_doc(dest, meta, text)
         commit(root, [dest], f"promote-propose: {post['theme']} {pid[:8]}",
                enabled=not args.no_commit)
@@ -618,7 +702,7 @@ def cmd_promote(args, root, cfg, sess):
 
 def write_tombstone(root, target_id, theme, reason, kind):
     tid = uuid7()
-    dest = Path(root) / "archive" / "tombstones" / f"{target_id[:13]}.md"
+    dest = Path(root) / "archive" / "tombstones" / f"tomb-{target_id[-12:]}.md"
     write_doc(dest, {"id": tid, "target": target_id, "theme": theme,
                      "kind": kind, "reason": reason,
                      "created_at": now_iso()},
@@ -741,7 +825,7 @@ def main(argv=None):
 
     p = sub.add_parser("init"); p.add_argument("path", nargs="?")
     p.add_argument("--theme", action="append")
-    sub.add_parser("doctor")
+    p = sub.add_parser("doctor"); p.add_argument("--strict", action="store_true", help="警告も失敗扱い")
     sub.add_parser("whoami")
 
     p = sub.add_parser("theme"); p.add_argument("action", choices=["list", "new"])
