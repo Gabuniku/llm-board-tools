@@ -482,9 +482,25 @@ def cmd_list(args, root, cfg, sess):
 
 
 def cmd_search(args, root, cfg, sess):
+    if args.no_index:
+        return _search_substring(args, root)
+    import search_index
+    rows = search_index.search(root, args.query, theme=args.theme,
+                               include_all=args.all, limit=args.limit)
+    for r in rows:
+        if r["layer"] == "canon":
+            print(f"[canon:{r['theme']}] {r['snippet']}")
+        else:
+            print(f"{r['doc_id'][:13]}  [{r['theme']}/{r['thread'] or r['layer']}] "
+                  f"{r['author']} / {r['epistemic']} / {r['status']}")
+            print(f"    {r['snippet']}")
+    if not rows:
+        print("(ヒットなし)")
+
+
+def _search_substring(args, root):
     q = args.query.lower()
     hits = []
-    # 正本は常に対象
     for t in list_themes(root):
         if args.theme and t["slug"] != args.theme:
             continue
@@ -496,15 +512,20 @@ def cmd_search(args, root, cfg, sess):
                     hits.append(f"[canon:{t['slug']}] {line.strip()}")
     for p in iter_posts(root, args.theme):
         if not args.all:
-            # 既定: activeスレッドの draft/active のみ。揮発・取り消し・archived等は除外
             if p.get("layer") != "thread" or p.get("status") not in ("draft", "active"):
                 continue
         if q in p["_body"].lower():
             hits.append(fmt_post(p))
-    for h in hits:
+    for h in hits[:args.limit]:
         print(h)
     if not hits:
         print("(ヒットなし)")
+
+
+def cmd_index(args, root, cfg, sess):
+    import search_index
+    path, n, rebuilt = search_index.build(root, force=args.rebuild)
+    print(f"索引: {path} ({n}件, {'再構築' if rebuilt else '最新'})")
 
 
 def cmd_canon(args, root, cfg, sess):
@@ -736,6 +757,10 @@ def main(argv=None):
     p = sub.add_parser("search"); p.add_argument("query")
     p.add_argument("--theme"); p.add_argument("--all", action="store_true",
                    help="揮発・取り消し・archivedも含める")
+    p.add_argument("--limit", type=int, default=50)
+    p.add_argument("--no-index", action="store_true", help="索引を使わず部分一致")
+
+    p = sub.add_parser("index"); p.add_argument("--rebuild", action="store_true")
 
     p = sub.add_parser("canon"); p.add_argument("action", choices=["show"])
     p.add_argument("--theme", required=True)
@@ -765,7 +790,8 @@ def main(argv=None):
 
     handlers = {"init": cmd_init, "doctor": cmd_doctor, "whoami": cmd_whoami,
                 "theme": cmd_theme, "thread": cmd_thread, "post": cmd_post,
-                "list": cmd_list, "search": cmd_search, "canon": cmd_canon,
+                "list": cmd_list, "search": cmd_search, "index": cmd_index,
+                "canon": cmd_canon,
                 "queue": cmd_queue, "promote": cmd_promote,
                 "retract": cmd_retract, "sync": cmd_sync, "handle": cmd_handle}
     return handlers[args.cmd](args, root, cfg, sess) or 0
