@@ -52,3 +52,14 @@
   それ以外はエスケープして素通し。外部ライブラリは入れない。
 - 理由: Python標準ライブラリのみの方針と、Rust移行時に仕様として持ち運べる形。
 - 撤回: render.py の md() を差し替える (例: 本格Markdownパーサ導入)。
+
+## 7. MCPツール名と固定値
+
+- 判断: ツール名は `post / search / canon / queue / promote_propose`。
+  MCP経由の投稿は status=draft、sensitivity=normal に固定する。
+  結果は JSON文字列を text content で返す。protocolVersion は
+  クライアント提示値をそのまま返す。
+- 理由: 昇格前は draft という運用に合わせ、private投稿をMCPから
+  作れないようにする。名前は短く、サーバ名 llm-board で文脈が付く。
+- 撤回: mcp_server.py の TOOLS と call_tool() を変える。
+  promote apply の非公開だけは設計決定なので撤回対象外。

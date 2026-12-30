@@ -703,6 +703,11 @@ def cmd_render(args, root, cfg, sess):
     print(f"生成: {dest}")
 
 
+def cmd_mcp(args, root, cfg, sess):
+    import mcp_server
+    mcp_server.serve(root, cfg, sess)
+
+
 def cmd_handle(args, root, cfg, sess):
     st = load_state()
     key = str(Path.cwd())
@@ -786,6 +791,8 @@ def main(argv=None):
 
     p = sub.add_parser("render"); p.add_argument("--out", help="出力先 (既定 ./board-ui)")
 
+    sub.add_parser("mcp", help="stdio MCPサーバ (promote applyは非公開)")
+
     p = sub.add_parser("handle"); p.add_argument("action", choices=["set", "show", "clear"])
     p.add_argument("name", nargs="?")
 
@@ -802,7 +809,7 @@ def main(argv=None):
                 "list": cmd_list, "search": cmd_search, "index": cmd_index,
                 "canon": cmd_canon,
                 "queue": cmd_queue, "promote": cmd_promote,
-                "retract": cmd_retract, "sync": cmd_sync, "render": cmd_render,
+                "retract": cmd_retract, "sync": cmd_sync, "render": cmd_render, "mcp": cmd_mcp,
                 "handle": cmd_handle}
     return handlers[args.cmd](args, root, cfg, sess) or 0
 
