@@ -696,6 +696,13 @@ def cmd_sync(args, root, cfg, sess):
         print("sync loop 終了")
 
 
+def cmd_render(args, root, cfg, sess):
+    import render as render_mod
+    out = Path(args.out).expanduser() if args.out else Path.cwd() / "board-ui"
+    dest = render_mod.render(root, out)
+    print(f"生成: {dest}")
+
+
 def cmd_handle(args, root, cfg, sess):
     st = load_state()
     key = str(Path.cwd())
@@ -777,6 +784,8 @@ def main(argv=None):
 
     p = sub.add_parser("sync"); p.add_argument("--loop", action="store_true")
 
+    p = sub.add_parser("render"); p.add_argument("--out", help="出力先 (既定 ./board-ui)")
+
     p = sub.add_parser("handle"); p.add_argument("action", choices=["set", "show", "clear"])
     p.add_argument("name", nargs="?")
 
@@ -793,7 +802,8 @@ def main(argv=None):
                 "list": cmd_list, "search": cmd_search, "index": cmd_index,
                 "canon": cmd_canon,
                 "queue": cmd_queue, "promote": cmd_promote,
-                "retract": cmd_retract, "sync": cmd_sync, "handle": cmd_handle}
+                "retract": cmd_retract, "sync": cmd_sync, "render": cmd_render,
+                "handle": cmd_handle}
     return handlers[args.cmd](args, root, cfg, sess) or 0
 
 
