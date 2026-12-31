@@ -113,3 +113,60 @@ class BoardTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TransportTest(unittest.TestCase):
+    """gh対応: gh不在/未認証でも壊れずgitにフォールバックすること。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        tmp = Path(self.tmp.name)
+        self.data = tmp / "data"
+        self.env = dict(os.environ, BOARD_DATA=str(self.data),
+                        BOARD_AGENT="muse", BOARD_MODEL="test-model",
+                        BOARD_STATE=str(tmp / "state.json"))
+        subprocess.run([str(BOARD), "--quiet", "init", str(self.data),
+                        "--theme", "minecraft"],
+                       env=self.env, capture_output=True, text=True, check=True)
+        subprocess.run(["git", "init", "-q", "-b", "main", str(self.data)], check=True)
+        subprocess.run(["git", "-C", str(self.data), "remote", "add", "origin",
+                        "https://github.com/example-owner/llm-board.git"], check=True)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_board_env(self, env, *args):
+        return subprocess.run([sys.executable, str(ROOT / "board.py"), "--quiet", *args],
+                              env=env, capture_output=True, text=True)
+
+    def test_parse_github_remote(self):
+        sys.path.insert(0, str(ROOT))
+        import transport
+        self.assertEqual(transport.parse_github_remote(
+            "https://github.com/example-owner/llm-board.git"), "example-owner/llm-board")
+        self.assertEqual(transport.parse_github_remote(
+            "git@github.com:example-owner/llm-board.git"), "example-owner/llm-board")
+        self.assertIsNone(transport.parse_github_remote("https://example.com/x/y.git"))
+        self.assertIsNone(transport.parse_github_remote(None))
+
+    def test_forced_git(self):
+        env = dict(self.env, BOARD_TRANSPORT="git")
+        r = self.run_board_env(env, "doctor")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("transport: git", r.stdout)
+
+    def test_gh_missing_falls_back(self):
+        # PATHを空にしてgh不在を再現 (python/gitは絶対パスで起動される想定外なので
+        # doctorのtransport表示と終了コードだけを見る)
+        env = dict(self.env, BOARD_TRANSPORT="gh", PATH="/nonexistent")
+        r = self.run_board_env(env, "doctor")
+        self.assertIn("transport: git", r.stdout)
+        self.assertIn("フォールバック", r.stdout)
+
+    def test_sync_no_remote_with_gh(self):
+        subprocess.run(["git", "-C", str(self.data), "remote", "remove", "origin"],
+                       check=True)
+        env = dict(self.env, BOARD_TRANSPORT="gh")
+        r = self.run_board_env(env, "sync")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("remote未設定", r.stdout)

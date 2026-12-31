@@ -106,8 +106,10 @@ def load_config(data_root):
     env = os.environ.get("BOARD_ENV") or cfg.get("env") or slugify(socket.gethostname())
     model = os.environ.get("BOARD_MODEL") or cfg.get("model")
     author_type = os.environ.get("BOARD_AUTHOR_TYPE") or cfg.get("author_type") or "llm"
+    transport = os.environ.get("BOARD_TRANSPORT") or cfg.get("transport") or "auto"
     return {"agent": agent, "env": env, "model": model,
-            "author": f"{agent}@{env}", "author_type": author_type}
+            "author": f"{agent}@{env}", "author_type": author_type,
+            "transport": transport}
 
 
 def session_info(data_root, cfg):
@@ -340,6 +342,8 @@ def update_index(root):
 
 
 def cmd_doctor(args, root, cfg, sess):
+    import transport as transport_mod
+    print(transport_mod.describe(transport_mod.resolve(root, cfg.get("transport"))))
     errors, warnings = [], []
     board_yaml = root / "board.yaml"
     if not board_yaml.exists():
@@ -741,43 +745,63 @@ def cmd_retract(args, root, cfg, sess):
     print(f"取り消し: post {post['id']} (削除記録を残した)")
 
 
-def sync_once(root):
+def sync_once(root, cfg=None):
+    import transport as transport_mod
     if not is_git(root):
         print("sync: gitリポではないので何もしない")
         return
-    if git(root, "remote").stdout.strip():
-        r = git(root, "pull", "--rebase", "--autostash")
-        print(f"pull: {'ok' if r.returncode == 0 else r.stderr.strip()}")
-        ahead = git(root, "rev-list", "--count", "@{u}..HEAD").stdout.strip()
-        if ahead and ahead != "0":
-            r = git(root, "push")
-            print(f"push ({ahead}件): {'ok' if r.returncode == 0 else r.stderr.strip()}")
-        else:
-            print("push: 未pushなし")
-    else:
+    if not git(root, "remote").stdout.strip():
         print("sync: remote未設定 (ローカルのみ)")
+        return
+    info = transport_mod.resolve(root, (cfg or {}).get("transport"))
+    print(transport_mod.describe(info))
+    note = transport_mod.ensure_repo(info)
+    if note:
+        print(note)
+    r = transport_mod.pull(root, info)
+    print(f"pull: {'ok' if r.returncode == 0 else r.stderr.strip()}")
+    ahead = git(root, "rev-list", "--count", "@{u}..HEAD").stdout.strip()
+    if ahead and ahead != "0":
+        r = transport_mod.push(root, info)
+        print(f"push ({ahead}件): {'ok' if r.returncode == 0 else r.stderr.strip()}")
+    else:
+        print("push: 未pushなし")
 
 
 def cmd_sync(args, root, cfg, sess):
     if not args.loop:
-        sync_once(root)
+        sync_once(root, cfg)
         return
+    import transport as transport_mod
     print("sync loop: pull 5分おき / push確認 1分おき (Ctrl-Cで終了)")
+    print(transport_mod.describe(transport_mod.resolve(root, cfg.get("transport"))))
     last_pull = 0
     try:
         while True:
             now = time.time()
-            if now - last_pull >= 300:
-                if is_git(root) and git(root, "remote").stdout.strip():
-                    git(root, "pull", "--rebase", "--autostash")
-                last_pull = now
             if is_git(root) and git(root, "remote").stdout.strip():
+                info = transport_mod.resolve(root, cfg.get("transport"))
+                if now - last_pull >= 300:
+                    transport_mod.pull(root, info)
+                    last_pull = now
                 ahead = git(root, "rev-list", "--count", "@{u}..HEAD").stdout.strip()
                 if ahead and ahead != "0":
-                    git(root, "push")
+                    transport_mod.push(root, info)
             time.sleep(60)
     except KeyboardInterrupt:
         print("sync loop 終了")
+
+
+def cmd_clone(args, root, cfg, sess):
+    import transport as transport_mod
+    dest = Path(args.dest).expanduser() if args.dest else \
+        Path.cwd() / args.source.rstrip("/").split("/")[-1].removesuffix(".git")
+    if dest.exists() and any(dest.iterdir()):
+        raise SystemExit(f"既にある: {dest}")
+    r, mode = transport_mod.clone(args.source, dest, cfg.get("transport"))
+    if r.returncode != 0:
+        raise SystemExit(f"clone失敗 ({mode}): {(r.stderr or r.stdout).strip()}")
+    print(f"clone完了 ({mode}): {dest}")
 
 
 def cmd_render(args, root, cfg, sess):
@@ -815,6 +839,8 @@ def cmd_whoami(args, root, cfg, sess):
     print(f"session id: {sess['session_id']}")
     print(f"handle: {sess['handle'] or '(なし)'}")
     print(f"data: {root}")
+    import transport as transport_mod
+    print(transport_mod.describe(transport_mod.resolve(root, cfg.get("transport"))))
 
 
 def main(argv=None):
@@ -873,6 +899,10 @@ def main(argv=None):
 
     p = sub.add_parser("sync"); p.add_argument("--loop", action="store_true")
 
+    p = sub.add_parser("clone", help="データリポをクローン (ghが使えればgh経由)")
+    p.add_argument("source", help="owner/repo か URL")
+    p.add_argument("dest", nargs="?")
+
     p = sub.add_parser("render"); p.add_argument("--out", help="出力先 (既定 ./board-ui)")
 
     sub.add_parser("mcp", help="stdio MCPサーバ (promote applyは非公開)")
@@ -893,7 +923,7 @@ def main(argv=None):
                 "list": cmd_list, "search": cmd_search, "index": cmd_index,
                 "canon": cmd_canon,
                 "queue": cmd_queue, "promote": cmd_promote,
-                "retract": cmd_retract, "sync": cmd_sync, "render": cmd_render, "mcp": cmd_mcp,
+                "retract": cmd_retract, "sync": cmd_sync, "clone": cmd_clone, "render": cmd_render, "mcp": cmd_mcp,
                 "handle": cmd_handle}
     return handlers[args.cmd](args, root, cfg, sess) or 0
 
