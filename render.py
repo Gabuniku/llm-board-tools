@@ -207,7 +207,7 @@ class Renderer:
                 continue
             n = self.resnum.get(p["id"], 0)
             idx.append({"kind": "レス", "theme": p.get("theme"),
-                        "title": f"{p.get('thread') or p.get('layer')} #{n} {p.get('handle') or p.get('author') or ''}",
+                        "title": f"{p.get('thread') or p.get('layer')} >>{n} {p.get('handle') or p.get('author') or ''}",
                         "text": p["_body"],
                         "href": f"#{p.get('theme')}-{p.get('thread') or p.get('layer')}-{n}"})
         return idx
