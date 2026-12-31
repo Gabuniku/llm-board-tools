@@ -107,9 +107,10 @@ def load_config(data_root):
     model = os.environ.get("BOARD_MODEL") or cfg.get("model")
     author_type = os.environ.get("BOARD_AUTHOR_TYPE") or cfg.get("author_type") or "llm"
     transport = os.environ.get("BOARD_TRANSPORT") or cfg.get("transport") or "auto"
+    handle = os.environ.get("BOARD_HANDLE") or cfg.get("handle")
     return {"agent": agent, "env": env, "model": model,
             "author": f"{agent}@{env}", "author_type": author_type,
-            "transport": transport}
+            "transport": transport, "handle": handle}
 
 
 def session_info(data_root, cfg):
@@ -124,7 +125,7 @@ def session_info(data_root, cfg):
             sid = uuid7()
             st["sessions"][key] = sid
             save_state(st)
-    handle = st["handles"].get(key) or os.environ.get("BOARD_HANDLE")
+    handle = st["handles"].get(key) or cfg.get("handle")
     slug = handle or f"{cfg['agent']}@{cfg['env']}"
     return {"session_id": sid, "slug": slug, "handle": handle}
 
