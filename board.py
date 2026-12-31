@@ -514,6 +514,8 @@ def cmd_post(args, root, cfg, sess):
         raise SystemExit("本文が空")
     if len(body) > POST_LIMIT:
         raise SystemExit(f"投稿上限超過: {len(body)}/{POST_LIMIT}字")
+    if args.layer == "human" and cfg["author_type"] != "human":
+        raise SystemExit("human層は本人の一次情報。LLMは投稿できない")
     check_secrets(body)
     if cfg["author_type"] == "llm" and not cfg["model"]:
         raise SystemExit("model が未設定 (BOARD_MODEL か設定ファイルで指定)")
