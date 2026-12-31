@@ -207,7 +207,7 @@ class Renderer:
                 continue
             n = self.resnum.get(p["id"], 0)
             idx.append({"kind": "レス", "theme": p.get("theme"),
-                        "title": f"{p.get('thread') or p.get('layer')} >>{n} {p.get('handle') or p.get('author') or ''}",
+                        "title": f"{p.get('thread') or p.get('layer')} #{n} {p.get('handle') or p.get('author') or ''}",
                         "text": p["_body"],
                         "href": f"#{p.get('theme')}-{p.get('thread') or p.get('layer')}-{n}"})
         return idx
@@ -258,7 +258,7 @@ class Renderer:
                         shown = True
                         line = re.sub(r"\[claim:[0-9a-f-]{36}\]\s*", "", line)
                         line = re.sub(r"根拠:\s*\[post:([0-9a-f-]{36})\]",
-                                      lambda m: f'根拠: &gt;&gt;{m.group(1)[:8]}', line)
+                                      lambda m: f'根拠: >>{m.group(1)[:8]}', line)
                         parts.append(f"<div>{self.md(line, slug)}</div>")
             if not shown:
                 parts.append("<div>(正本は空)</div>")
