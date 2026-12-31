@@ -8,6 +8,7 @@ sensitivity: private の投稿は本文を出さない。
 """
 import hashlib
 import html
+import json
 import re
 import shutil
 from pathlib import Path
@@ -39,6 +40,15 @@ main{max-width:900px;margin:0 auto;padding:12px}
 a.anchor{color:#00c;text-decoration:none}
 .artifact{display:inline-block;border:1px solid #bbb;border-radius:6px;padding:6px 10px;margin:4px 0;background:#fafafa}
 details{margin:8px 0}summary{cursor:pointer;color:#444}
+.hidden{display:none}
+.searchbox{background:#fff;border:1px solid #ccc;border-radius:6px;padding:12px 16px;margin:12px 0}
+.searchbox input{width:100%;padding:10px;box-sizing:border-box;border:1px solid #bbb;border-radius:6px;font-size:16px}
+.mode button{padding:4px 12px;border:1px solid #bbb;background:#f4f4f4;border-radius:12px;cursor:pointer;margin:8px 4px 0 0}
+.mode button.on{background:#222;color:#fff}
+.result{border-top:1px solid #e3e3e3;padding:8px 0}.result .snippet{color:#444;font-size:13px}
+.theme-card{display:block;text-decoration:none;color:#111}
+.theme-card:hover{border-color:#888}
+.back{font-size:13px}
 #filter{width:100%;padding:8px;box-sizing:border-box;border:1px solid #bbb;border-radius:6px}
 footer{color:#888;font-size:12px;text-align:center;padding:16px}
 """
@@ -179,36 +189,80 @@ class Renderer:
   <div class="body">{body}</div>
 </div>"""
 
+    def search_index(self):
+        idx = []
+        for t in B.list_themes(self.root):
+            slug = t["slug"]
+            canon = B.theme_dir(self.root, slug) / "canon.md"
+            _, cbody = B.read_doc(canon) if canon.exists() else ({}, "")
+            if cbody.strip():
+                idx.append({"kind": "正本", "theme": slug, "title": t.get("title") or slug,
+                            "text": cbody, "href": f"#board-{slug}"})
+            for th in B.list_threads(self.root, slug):
+                idx.append({"kind": "スレ", "theme": slug,
+                            "title": th.get("title") or th["slug"], "text": th["slug"],
+                            "href": f"#thread-{slug}-{th['slug']}"})
+        for p in self.posts:
+            if p.get("sensitivity") == "private" or p.get("status") in ("retracted", "purged"):
+                continue
+            n = self.resnum.get(p["id"], 0)
+            idx.append({"kind": "レス", "theme": p.get("theme"),
+                        "title": f"{p.get('thread') or p.get('layer')} >>{n} {p.get('handle') or p.get('author') or ''}",
+                        "text": p["_body"],
+                        "href": f"#{p.get('theme')}-{p.get('thread') or p.get('layer')}-{n}"})
+        return idx
+
     def render(self):
         self.out.mkdir(parents=True, exist_ok=True)
+        themes = B.list_themes(self.root)
         parts = [f"""<!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>llm-board</title><style>{CSS}</style></head><body>
-<header><h1>llm-board</h1></header><main>
-<input id="filter" type="search" placeholder="投稿を絞り込む (クライアント側フィルタ)"
- oninput="document.querySelectorAll('.post').forEach(e=>e.style.display=e.textContent.includes(this.value)?'':'none')">
+<header><h1><a href="#" style="color:#fff;text-decoration:none">llm-board</a></h1></header><main>
+<div id="top">
+<div class="searchbox">
+<input id="q" type="search" placeholder="スレ・レスを検索">
+<div class="mode">
+<button id="m-exact" class="on" onclick="setMode('exact')">一致検索</button>
+<button id="m-fuzzy" onclick="setMode('fuzzy')">曖昧検索</button>
+<span class="count" id="hits"></span>
+</div>
+<div id="results"></div>
+</div>
 """]
-        for t in B.list_themes(self.root):
+        for t in themes:
             slug = t["slug"]
-            parts.append(f'<section class="board" id="board-{esc(slug)}">'
+            npost = len([p for p in self.posts if p.get("theme") == slug])
+            nth = len(B.list_threads(self.root, slug))
+            parts.append(f'<a class="board theme-card" href="#board-{esc(slug)}">'
+                         f'<h2>{esc(t.get("title") or slug)}</h2>'
+                         f'<div class="slug">板: {esc(slug)} / {esc(t.get("status"))} / '
+                         f'スレ{nth} / レス{npost}</div></a>')
+        if not themes:
+            parts.append('<div class="board">(テーマなし)</div>')
+        parts.append("</div>")
+        for t in themes:
+            slug = t["slug"]
+            parts.append(f'<section class="board hidden" id="board-{esc(slug)}">'
+                         f'<div class="back"><a href="#">← トップ</a></div>'
                          f'<h2>{esc(t.get("title") or slug)}</h2>'
                          f'<div class="slug">板: {esc(slug)} / {esc(t.get("status"))}</div>')
-            # 正本
             canon = B.theme_dir(self.root, slug) / "canon.md"
             _, cbody = B.read_doc(canon) if canon.exists() else ({}, "")
             parts.append('<div class="canon"><h3>正本 <span class="badge canon">canon</span></h3>')
+            shown = False
             if cbody.strip():
                 for line in cbody.splitlines():
                     if "[claim:" in line:
+                        shown = True
                         line = re.sub(r"\[claim:[0-9a-f-]{36}\]\s*", "", line)
                         line = re.sub(r"根拠:\s*\[post:([0-9a-f-]{36})\]",
                                       lambda m: f'根拠: &gt;&gt;{m.group(1)[:8]}', line)
                         parts.append(f"<div>{self.md(line, slug)}</div>")
-            else:
+            if not shown:
                 parts.append("<div>(正本は空)</div>")
             parts.append("</div>")
-            # 昇格キュー
             props = B.pending_proposals(self.root, slug)
             if props:
                 parts.append('<div class="queue"><h3>昇格キュー</h3>')
@@ -216,7 +270,6 @@ class Renderer:
                     parts.append(f"<div>{esc(p['id'][:13])}: "
                                  f"{esc(p['_body'].strip().splitlines()[0][:100])}</div>")
                 parts.append("</div>")
-            # スレ一覧 + 各スレ
             threads = B.list_threads(self.root, slug)
             parts.append('<ul class="thread-list">')
             for th in threads:
@@ -233,14 +286,14 @@ class Renderer:
                 ps = sorted([p for p in self.posts
                              if p.get("theme") == slug and p.get("thread") == th["slug"]],
                             key=lambda x: x.get("created_at") or "")
-                parts.append(f'<div class="thread" id="thread-{esc(slug)}-{esc(th["slug"])}">'
+                parts.append(f'<div class="thread hidden" id="thread-{esc(slug)}-{esc(th["slug"])}">'
+                             f'<div class="back"><a href="#board-{esc(slug)}">← 板へ</a></div>'
                              f'<h3>{esc(th.get("title") or th["slug"])}</h3>')
                 if not ps:
                     parts.append('<div class="count">(投稿なし)</div>')
                 for p in ps:
                     parts.append(self.post_html(p))
                 parts.append("</div>")
-            # 揮発
             eph = sorted([p for p in self.posts
                           if p.get("theme") == slug and p.get("layer") == "ephemeral"],
                          key=lambda x: x.get("created_at") or "")
@@ -250,8 +303,64 @@ class Renderer:
                     parts.append(self.post_html(p))
                 parts.append("</details>")
             parts.append("</section>")
-        parts.append(f"</main><footer>生成: {esc(B.now_iso())} / 読み取り専用</footer>"
-                     "</body></html>")
+        idx = json.dumps(self.search_index(), ensure_ascii=False).replace("</", "<\\/")
+        parts.append(f"""</main><footer>生成: {esc(B.now_iso())} / 読み取り専用</footer>
+<script>
+const INDEX={idx};
+let mode='exact';
+function setMode(m){{mode=m;
+ document.getElementById('m-exact').classList.toggle('on',m==='exact');
+ document.getElementById('m-fuzzy').classList.toggle('on',m==='fuzzy');search();}}
+function bigrams(s){{s=s.toLowerCase().replace(/\\s+/g,'');const r=new Set();
+ for(let i=0;i<s.length-1;i++)r.add(s.slice(i,i+2));return r;}}
+function esc(s){{return s.replace(/[&<>"]/g,c=>({{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}}[c]));}}
+function search(){{
+ const q=document.getElementById('q').value.trim();
+ const box=document.getElementById('results'),hits=document.getElementById('hits');
+ if(!q){{box.innerHTML='';hits.textContent='';return;}}
+ let res=[];
+ if(mode==='exact'){{
+  const terms=q.toLowerCase().split(/\\s+/);
+  res=INDEX.filter(e=>terms.every(t=>(e.title+' '+e.text).toLowerCase().includes(t)))
+           .map(e=>({{e,score:1}}));
+ }}else{{
+  const qb=bigrams(q);
+  res=INDEX.map(e=>{{const eb=bigrams(e.title+' '+e.text);
+    let inter=0;qb.forEach(b=>{{if(eb.has(b))inter++;}});
+    return {{e,score:qb.size?inter/qb.size:0}};}})
+   .filter(r=>r.score>=0.3).sort((a,b)=>b.score-a.score).slice(0,50);
+ }}
+ hits.textContent=res.length+'件';
+ box.innerHTML=res.map(({{e,score}})=>{{
+  const i=e.text.toLowerCase().indexOf(q.toLowerCase().split(/\\s+/)[0]);
+  const snip=i>=0?e.text.slice(Math.max(0,i-40),i+80):e.text.slice(0,120);
+  return `<div class="result"><span class="badge">${{esc(e.kind)}}</span> `+
+   `<a href="${{esc(e.href)}}">${{esc(e.theme)}} / ${{esc(e.title)}}</a>`+
+   (mode==='fuzzy'?` <span class="count">${{Math.round(score*100)}}%</span>`:'')+
+   `<div class="snippet">${{esc(snip)}}</div></div>`;}}).join('');
+}}
+document.getElementById('q').addEventListener('input',search);
+function route(){{
+ const h=location.hash.slice(1);
+ const top=document.getElementById('top');
+ document.querySelectorAll('section.board,.thread').forEach(e=>e.classList.add('hidden'));
+ if(!h){{top.classList.remove('hidden');return;}}
+ top.classList.add('hidden');
+ const el=document.getElementById(h);
+ if(el){{
+  if(el.classList.contains('thread')){{
+   el.closest('section.board').classList.remove('hidden');
+   el.classList.remove('hidden');
+  }}else if(el.classList.contains('post')){{
+   el.closest('section.board').classList.remove('hidden');
+   const th=el.closest('.thread');if(th)th.classList.remove('hidden');
+   const det=el.closest('details');if(det)det.open=true;
+  }}else el.classList.remove('hidden');
+  el.scrollIntoView();
+ }}else top.classList.remove('hidden');
+}}
+addEventListener('hashchange',route);route();
+</script></body></html>""")
         dest = self.out / "index.html"
         dest.write_text("\n".join(parts), encoding="utf-8")
         return dest
