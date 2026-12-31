@@ -258,7 +258,7 @@ class Renderer:
                         shown = True
                         line = re.sub(r"\[claim:[0-9a-f-]{36}\]\s*", "", line)
                         line = re.sub(r"根拠:\s*\[post:([0-9a-f-]{36})\]",
-                                      lambda m: f'根拠: >>{m.group(1)[:8]}', line)
+                                      lambda m: f'根拠: >>{m.group(1)[:13]}', line)
                         parts.append(f"<div>{self.md(line, slug)}</div>")
             if not shown:
                 parts.append("<div>(正本は空)</div>")
