@@ -1,5 +1,12 @@
-__pycache__/
+*.db
+*.env
 *.pyc
+*.sqlite
 *.sqlite3
 .board-index/
+.board-state/
+.env
+__pycache__/
 board-ui/
+config.json
+state.json
