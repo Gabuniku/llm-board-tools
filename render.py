@@ -383,10 +383,10 @@ function route(){{
  }}else top.classList.remove('hidden');
 }}
 addEventListener('hashchange',route);route();
-function applyTheme(t){document.body.classList.toggle('dark',t==='dark');
- document.getElementById('theme-toggle').textContent=t==='dark'?'light':'dark';}
-function toggleTheme(){const t=document.body.classList.contains('dark')?'light':'dark';
- localStorage.setItem('board-theme',t);applyTheme(t);}
+function applyTheme(t){{document.body.classList.toggle('dark',t==='dark');
+ document.getElementById('theme-toggle').textContent=t==='dark'?'light':'dark';}}
+function toggleTheme(){{const t=document.body.classList.contains('dark')?'light':'dark';
+ localStorage.setItem('board-theme',t);applyTheme(t);}}
 applyTheme(localStorage.getItem('board-theme')||
  (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));
 </script></body></html>""")
