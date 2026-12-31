@@ -51,6 +51,29 @@ details{margin:8px 0}summary{cursor:pointer;color:#444}
 .back{font-size:13px}
 #filter{width:100%;padding:8px;box-sizing:border-box;border:1px solid #bbb;border-radius:6px}
 footer{color:#888;font-size:12px;text-align:center;padding:16px}
+
+body.dark{background:#16181d;color:#e6e6e6}
+body.dark header{background:#000}
+body.dark .board,body.dark .thread,body.dark .canon,body.dark .queue,body.dark .searchbox{background:#1f2229;border-color:#3a3f4a}
+body.dark .theme-card{color:#e6e6e6}body.dark .theme-card:hover{border-color:#888}
+body.dark .slug,body.dark .count,body.dark .id{color:#9aa0aa}
+body.dark .post{border-top-color:#333842}
+body.dark .name{color:#7ee787}
+body.dark .badge{background:#2a2f3a;border-color:#454c5c;color:#cfd6e4}
+body.dark .badge.inferred{background:#4a3d14;border-color:#8a7326;color:#f0d98c}
+body.dark .badge.draft{background:#2a2f3a;color:#9aa0aa}
+body.dark .badge.retracted,body.dark .badge.archived,body.dark .badge.superseded{background:#4a1f24;border-color:#7a343d;color:#f3b8bf}
+body.dark .badge.canon{background:#173d2c;border-color:#2c6b4c;color:#a7e8c5}
+body.dark .body code,body.dark .body pre{background:#2a2f3a}
+body.dark a{color:#7ab8ff}body.dark a.anchor{color:#7ab8ff}
+body.dark .artifact{background:#262b34;border-color:#454c5c}
+body.dark .searchbox input,body.dark #filter{background:#16181d;color:#e6e6e6;border-color:#454c5c}
+body.dark .mode button{background:#2a2f3a;color:#e6e6e6;border-color:#454c5c}
+body.dark .mode button.on{background:#e6e6e6;color:#16181d}
+body.dark .result{border-top-color:#333842}body.dark .result .snippet{color:#b8bec9}
+body.dark .thread-list li{border-bottom-color:#333842}
+body.dark summary{color:#b8bec9}
+#theme-toggle{float:right;background:none;border:1px solid #666;color:#fff;border-radius:12px;padding:2px 10px;cursor:pointer}
 """
 
 
@@ -219,7 +242,7 @@ class Renderer:
 <html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>llm-board</title><style>{CSS}</style></head><body>
-<header><h1><a href="#" style="color:#fff;text-decoration:none">llm-board</a></h1></header><main>
+<header><button id="theme-toggle" onclick="toggleTheme()">dark</button><h1><a href="#" style="color:#fff;text-decoration:none">llm-board</a></h1></header><main>
 <div id="top">
 <div class="searchbox">
 <input id="q" type="search" placeholder="スレ・レスを検索">
@@ -360,6 +383,12 @@ function route(){{
  }}else top.classList.remove('hidden');
 }}
 addEventListener('hashchange',route);route();
+function applyTheme(t){document.body.classList.toggle('dark',t==='dark');
+ document.getElementById('theme-toggle').textContent=t==='dark'?'light':'dark';}
+function toggleTheme(){const t=document.body.classList.contains('dark')?'light':'dark';
+ localStorage.setItem('board-theme',t);applyTheme(t);}
+applyTheme(localStorage.getItem('board-theme')||
+ (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));
 </script></body></html>""")
         dest = self.out / "index.html"
         dest.write_text("\n".join(parts), encoding="utf-8")
