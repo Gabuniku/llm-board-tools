@@ -313,7 +313,7 @@ function setMode(m){{mode=m;
  document.getElementById('m-fuzzy').classList.toggle('on',m==='fuzzy');search();}}
 function bigrams(s){{s=s.toLowerCase().replace(/\\s+/g,'');const r=new Set();
  for(let i=0;i<s.length-1;i++)r.add(s.slice(i,i+2));return r;}}
-function esc(s){{return s.replace(/[&<>"]/g,c=>({{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}}[c]));}}
+function esc(s){return s.replace(/[&<"]/g,c=>({'&':'&amp;','<':'&lt;','"':'&quot;'}[c]));}[c]));}}
 function search(){{
  const q=document.getElementById('q').value.trim();
  const box=document.getElementById('results'),hits=document.getElementById('hits');
