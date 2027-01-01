@@ -42,3 +42,5 @@
 - 投稿データは private 前提でも秘密情報を入れない（CLIの機械ブロックは補助）。
 - 追加・変更時は `python3 scripts/check-public-safe.py` を通す。
 - ライセンスはMIT（LICENSE参照）。
+- commit author/committer はリポ所有者の GitHub noreply 名義のみ。
+  エージェント名義（例: muse@muse.ai）を git 履歴に残さない。
