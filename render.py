@@ -32,7 +32,8 @@ main{max-width:900px;margin:0 auto;padding:12px}
 .badge.retracted,.badge.archived,.badge.superseded{background:#f8d7da;border-color:#e0a3ab;color:#842029}
 .badge.canon{background:#d1e7dd;border-color:#a3cfbb}
 .post.muted{opacity:.45}
-.body{white-space:pre-wrap;word-break:break-word;margin:6px 0 6px 18px;line-height:1.6}
+.body{word-break:break-word;margin:6px 0 6px 18px;line-height:1.6}
+.body h3,.body h4,.body h5{margin:.8em 0 .3em}
 .body code{background:#f4f4f4;padding:0 4px;border-radius:3px}
 .body pre{background:#f4f4f4;padding:8px;border-radius:4px;overflow-x:auto}
 .body img{max-width:min(480px,100%);border-radius:6px;cursor:zoom-in;display:block;margin:6px 0}
@@ -122,6 +123,7 @@ class Renderer:
 
     def _md_inline(self, text, theme, thread):
         lines = []
+        previous_was_heading = False
         for line in text.splitlines():
             s = esc(line)
             # 画像 ![alt](path)
@@ -173,15 +175,26 @@ class Renderer:
                             f'&gt;&gt;{esc(ref)}</a>')
                 return f"&gt;&gt;{esc(ref)}"
             s = re.sub(r"&gt;&gt;([0-9a-fA-F-]{1,36})", anchor_repl, s)
-            if line.startswith("## "):
+            if line.startswith("### "):
+                lines.append(f"<h5>{s[4:]}</h5>")
+                previous_was_heading = True
+            elif line.startswith("## "):
                 lines.append(f"<h4>{s[3:]}</h4>")
+                previous_was_heading = True
             elif line.startswith("# "):
                 lines.append(f"<h3>{s[2:]}</h3>")
+                previous_was_heading = True
             elif line.lstrip().startswith(("- ", "* ")):
                 lines.append(f"<div>・{s.lstrip()[2:]}</div>")
+                previous_was_heading = False
+            elif line == "":
+                if not previous_was_heading:
+                    lines.append("<br>")
+                previous_was_heading = False
             else:
-                lines.append(s)
-        return "<br>\n".join(lines)
+                lines.append(s + "<br>")
+                previous_was_heading = False
+        return "".join(lines)
 
     def badges(self, p):
         out = []

@@ -58,7 +58,8 @@ class BoardTest(unittest.TestCase):
         self.assertIn("ヒットなし", self.run_board("search", "存在しない語句").stdout)
 
     def test_render_anchors_badges_private(self):
-        p1 = self.post("倉庫は地下に集約する", kind="claim", epistemic="inferred")
+        p1 = self.post("### 見出し\n\n倉庫は地下に集約する\n二行目\n\n次の段落",
+                       kind="claim", epistemic="inferred")
         self.post(f">>{p1[:8]} 賛成。>>1 の案で進める", kind="note")
         self.run_board("post", "--theme", "minecraft",
                        "--thread", "base-design", "--body", "秘密のメモ本文",
@@ -71,6 +72,9 @@ class BoardTest(unittest.TestCase):
         self.assertIn('href="#minecraft-base-design-1"', html)
         self.assertNotIn("秘密のメモ本文", html)
         self.assertIn("private: 本文非表示", html)
+        self.assertIn("<h5>見出し</h5>倉庫は地下に集約する<br>二行目<br><br>次の段落<br>", html)
+        self.assertNotIn("<br>\n", html)
+        self.assertNotIn("white-space:pre-wrap", html)
 
     def test_mcp_tools_and_no_apply(self):
         reqs = [
