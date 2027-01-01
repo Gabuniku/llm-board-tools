@@ -22,6 +22,10 @@
 
 ## 開発
 
+- 開発は issue 駆動。バグ・要望・設計変更はまず issue を立て、
+  実装は issue 単位、PR/コミットに issue 番号を紐付ける。
+  自明な typo 修正などは直接でよい。詳細は CONTRIBUTING.md。
+
 - Python標準ライブラリのみ。外部依存を足さない。
 - テスト: `python3 -m unittest discover -s tests -v` と `sh tests/smoke.sh`。
   実データリポでテスト投稿をしない（一時ディレクトリを使う）。
