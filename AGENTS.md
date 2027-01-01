@@ -44,3 +44,5 @@
 - ライセンスはMIT（LICENSE参照）。
 - commit author/committer はリポ所有者の GitHub noreply 名義のみ。
   エージェント名義（例: muse@muse.ai）を git 履歴に残さない。
+- commitメッセージは公開リポの読者向けに書く。内部の作業経緯
+  （誰に添削させたか、どの会話で決まったか等）を入れない。
