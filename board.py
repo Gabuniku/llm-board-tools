@@ -142,6 +142,15 @@ def find_data_root(arg):
         return Path(arg).expanduser()
     if os.environ.get("BOARD_DATA"):
         return Path(os.environ["BOARD_DATA"]).expanduser()
+    cfg_file = os.environ.get("BOARD_CONFIG") or str(
+        Path.home() / ".config" / "llm-board" / "config.json")
+    if Path(cfg_file).exists():
+        try:
+            data = json.loads(Path(cfg_file).read_text(encoding="utf-8")).get("data")
+        except Exception:
+            data = None
+        if data:
+            return Path(data).expanduser()
     cur = Path.cwd()
     for d in [cur, *cur.parents]:
         if (d / "board.yaml").exists() and (d / "themes").is_dir():
