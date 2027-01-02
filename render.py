@@ -86,6 +86,17 @@ def esc(s):
     return html.escape(str(s if s is not None else ""))
 
 
+def fmt_time(iso):
+    """ISO時刻を表示用 yyyy/mm/dd/hh:MM:ss に。解釈できなければそのまま。"""
+    if not iso:
+        return ""
+    try:
+        from datetime import datetime
+        return datetime.fromisoformat(str(iso)).strftime("%Y/%m/%d/%H:%M:%S")
+    except ValueError:
+        return str(iso)
+
+
 class Renderer:
     def __init__(self, root, out):
         self.root = Path(root)
@@ -258,7 +269,7 @@ class Renderer:
   <div class="head"><span class="num">{n}</span>
     名前：<span class="name">{esc(name)}</span>
     <span class="id">ID:{esc(p['id'][:8])}</span>
-    <span class="count">{esc(p.get('created_at'))}</span>{self.badges(p)}</div>
+    <span class="count">{esc(fmt_time(p.get('created_at')))}</span>{self.badges(p)}</div>
   <div class="body">{body}</div>
 </div>"""
 
