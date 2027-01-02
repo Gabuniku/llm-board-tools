@@ -94,7 +94,7 @@ class BoardTest(unittest.TestCase):
         r = self.run_board("mcp", stdin=stdin)
         resp = {json.loads(l)["id"]: json.loads(l) for l in r.stdout.splitlines()}
         names = [t["name"] for t in resp[2]["result"]["tools"]]
-        self.assertEqual(names, ["post", "search", "canon", "queue", "promote_propose"])
+        self.assertEqual(names, ["post", "search", "get", "canon", "queue", "promote_propose"])
         self.assertFalse(resp[3]["result"]["isError"])
         self.assertIn("MCP経由の投稿テスト", resp[4]["result"]["content"][0]["text"])
         self.assertTrue(resp[5]["result"]["isError"])  # apply は公開されていない

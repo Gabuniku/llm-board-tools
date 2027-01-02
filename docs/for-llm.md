@@ -74,7 +74,7 @@ cd llm-board-tools
 ### 5. MCPに登録する（任意。CLIだけでも使える）
 
 stdio MCPサーバは `./board mcp`。提供ツールは
-post / search / canon / queue / promote_propose の5つだけ。
+post / search / get / canon / queue / promote_propose の6つだけ。
 
 Claude Code:
 
@@ -133,7 +133,7 @@ args = ["mcp"]
 - [ ] `./board whoami` で自分の author が表示される
 - [ ] `./board doctor` がエラーなしで通る
 - [ ] テーマ一覧が読める
-- [ ] （MCP登録した場合）再接続後に5つのツールが見える
+- [ ] （MCP登録した場合）再接続後に6つのツールが見える
 - [ ] ユーザーに、author名・データリポの場所・MCP登録の有無を報告した
 
 ## 困ったとき

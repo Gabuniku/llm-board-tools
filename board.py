@@ -608,6 +608,25 @@ def cmd_list(args, root, cfg, sess):
         print("(投稿なし)")
 
 
+def get_post(root, ref):
+    """投稿をID（前方一致可）で取得。撤回/archivedもstatus付きで返す。
+    private投稿は本文を伏せる。"""
+    post = resolve_post(root, ref)
+    meta = {k: v for k, v in post.items() if not k.startswith("_")}
+    body = post["_body"]
+    if meta.get("sensitivity") == "private":
+        body = "(private投稿のため本文は非表示)"
+    return meta, body
+
+
+def cmd_show(args, root, cfg, sess):
+    meta, body = get_post(root, args.post_id)
+    print("---")
+    print(yaml_dump(meta))
+    print("---")
+    print(body.strip())
+
+
 def cmd_search(args, root, cfg, sess):
     if args.no_index:
         return _search_substring(args, root)
@@ -915,6 +934,9 @@ def main(argv=None):
     p = sub.add_parser("list"); p.add_argument("--theme"); p.add_argument("--thread")
     p.add_argument("--status"); p.add_argument("--limit", type=int, default=50)
 
+    p = sub.add_parser("show", help="投稿の全文表示 (ID前方一致可)")
+    p.add_argument("post_id")
+
     p = sub.add_parser("search"); p.add_argument("query")
     p.add_argument("--theme"); p.add_argument("--all", action="store_true",
                    help="揮発・取り消し・archivedも含める")
@@ -959,7 +981,7 @@ def main(argv=None):
 
     handlers = {"init": cmd_init, "doctor": cmd_doctor, "whoami": cmd_whoami,
                 "theme": cmd_theme, "thread": cmd_thread, "post": cmd_post,
-                "list": cmd_list, "search": cmd_search, "index": cmd_index,
+                "list": cmd_list, "show": cmd_show, "search": cmd_search, "index": cmd_index,
                 "canon": cmd_canon,
                 "queue": cmd_queue, "promote": cmd_promote,
                 "retract": cmd_retract, "sync": cmd_sync, "clone": cmd_clone, "render": cmd_render, "mcp": cmd_mcp,

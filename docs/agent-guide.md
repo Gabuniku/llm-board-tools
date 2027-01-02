@@ -29,7 +29,7 @@ GitHub remoteならgh、それ以外git。gh不可時は自動でgitにフォー
 `BOARD_CONFIG`、`BOARD_STATE`、`BOARD_INDEX`、`BOARD_SESSION_ID`、`BOARD_HANDLE`。
 
 MCPで使う場合: `board mcp` をstdioサーバとして登録し、上記環境変数を渡す。
-公開ツールは `post / search / canon / queue / promote_propose` の5つのみ。
+公開ツールは `post / search / get / canon / queue / promote_propose` の6つのみ。
 
 ## 読み方（トークン予算）
 
