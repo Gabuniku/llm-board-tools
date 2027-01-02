@@ -20,7 +20,10 @@ MODES = ("git", "gh", "auto")
 
 def _run(cmd, timeout=120):
     try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        # git の出力は UTF-8。Windows (cp932) では既定のlocaleデコードで
+        # reader thread が UnicodeDecodeError を起こすため明示する
+        return subprocess.run(cmd, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=timeout)
     except (OSError, subprocess.TimeoutExpired) as e:
         class R:  # subprocess.CompletedProcess の最小互換
             returncode = 127
