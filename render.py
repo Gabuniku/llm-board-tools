@@ -87,12 +87,12 @@ def esc(s):
 
 
 def fmt_time(iso):
-    """ISO時刻を表示用 yyyy/mm/dd/hh:MM:ss に。解釈できなければそのまま。"""
+    """ISO時刻を表示用 yyyy/mm/dd hh:MM:ss に。解釈できなければそのまま。"""
     if not iso:
         return ""
     try:
         from datetime import datetime
-        return datetime.fromisoformat(str(iso)).strftime("%Y/%m/%d/%H:%M:%S")
+        return datetime.fromisoformat(str(iso)).strftime("%Y/%m/%d %H:%M:%S")
     except ValueError:
         return str(iso)
 
