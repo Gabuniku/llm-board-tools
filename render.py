@@ -38,6 +38,9 @@ main{max-width:900px;margin:0 auto;padding:12px}
 .body pre{background:#f4f4f4;padding:8px;border-radius:4px;overflow-x:auto}
 .body img{max-width:min(480px,100%);border-radius:6px;cursor:zoom-in;display:block;margin:6px 0}
 .body img.zoom{max-width:100%;cursor:zoom-out}
+.body table{border-collapse:collapse;margin:8px 0;display:block;overflow-x:auto}
+.body th,.body td{border:1px solid #ccc;padding:4px 8px;text-align:left}
+.body th{background:#f4f4f4}
 a.anchor{color:#00c;text-decoration:none}
 .artifact{display:inline-block;border:1px solid #bbb;border-radius:6px;padding:6px 10px;margin:4px 0;background:#fafafa}
 details{margin:8px 0}summary{cursor:pointer;color:#444}
@@ -66,6 +69,7 @@ body.dark .badge.draft{background:#2a2f3a;color:#9aa0aa}
 body.dark .badge.retracted,body.dark .badge.archived,body.dark .badge.superseded{background:#4a1f24;border-color:#7a343d;color:#f3b8bf}
 body.dark .badge.canon{background:#173d2c;border-color:#2c6b4c;color:#a7e8c5}
 body.dark .body code,body.dark .body pre{background:#2a2f3a}
+body.dark .body th{background:#2a2f3a}body.dark .body th,body.dark .body td{border-color:#3a4152}
 body.dark a{color:#7ab8ff}body.dark a.anchor{color:#7ab8ff}
 body.dark .artifact{background:#262b34;border-color:#454c5c}
 body.dark .searchbox input,body.dark #filter{background:#16181d;color:#e6e6e6;border-color:#454c5c}
@@ -124,7 +128,40 @@ class Renderer:
     def _md_inline(self, text, theme, thread):
         lines = []
         previous_was_heading = False
-        for line in text.splitlines():
+        src = text.splitlines()
+        i = 0
+        while i < len(src):
+            line = src[i]
+            # GFMテーブル: ヘッダ行 + 区切り行 (|---|---|)
+            if "|" in line and i + 1 < len(src) and re.fullmatch(
+                    r"\|?[\s:|-]+\|?", src[i + 1]) and "-" in src[i + 1]:
+                def cells(row):
+                    row = row.strip()
+                    if row.startswith("|"):
+                        row = row[1:]
+                    if row.endswith("|"):
+                        row = row[:-1]
+                    return [c.strip() for c in row.split("|")]
+                head = cells(line)
+                rows = []
+                i += 2
+                while i < len(src) and "|" in src[i] and src[i].strip():
+                    rows.append(cells(src[i]))
+                    i += 1
+                def cell_html(c):
+                    c = esc(c)
+                    c = re.sub(r"`([^`]+)`", r"<code>\1</code>", c)
+                    c = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", c)
+                    return c
+                th = "".join(f"<th>{cell_html(c)}</th>" for c in head)
+                trs = "".join(
+                    "<tr>" + "".join(f"<td>{cell_html(c)}</td>" for c in r) + "</tr>"
+                    for r in rows)
+                lines.append(f"<table><thead><tr>{th}</tr></thead>"
+                             f"<tbody>{trs}</tbody></table>")
+                previous_was_heading = False
+                continue
+            i += 1
             s = esc(line)
             # 画像 ![alt](path)
             def img_repl(m):
